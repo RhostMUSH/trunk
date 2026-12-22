@@ -429,6 +429,12 @@ exec_lua_script(lua_t *lua, char *scriptbuf, int *len)
         raw = lua_tolstring(lua->state, -1, &size);
     } else {
         raw = lua_tolstring(lua->state, -1, &size);
+        if (!raw) {
+            /* lua_tolstring returns NULL for non-string/number values (e.g.
+             * error({})), which would crash the strlen/log below.  Substitute
+             * text so the log line and the response body stay valid strings. */
+            raw = "(lua error: non-string value)";
+        }
         size = strlen(raw);
 
         log_text("LUA : Error ");

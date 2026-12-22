@@ -791,7 +791,9 @@ int get_ind_rec(dbref player, char itype, char *rtbuf, int check, dbref wiz, int
       if (!infodata.dptr)
 	return 0;
   else {
-    if (infodata.dsize > NDBMBUFSZ) return 0;
+    if (infodata.dsize > NDBMBUFSZ ||
+        infodata.dsize < (int)sizeof(short int))
+      return 0;
     memcpy(rtbuf,infodata.dptr,infodata.dsize);
     return(infodata.dsize);
   }
@@ -806,6 +808,9 @@ int get_ind_rec(dbref player, char itype, char *rtbuf, int check, dbref wiz, int
   if (!(infodata.dptr)) {
     return 0;
   } else {
+    if (infodata.dsize > NDBMBUFSZ ||
+        infodata.dsize < (int)(sizeof(short int) * 3))
+      return 0;
     memcpy(rtbuf,infodata.dptr,infodata.dsize);
     return(infodata.dsize);
   }
@@ -4373,23 +4378,29 @@ void folder_ind_del(dbref player, short int index)
     keydata.dsize = 1 + (sizeof(int) << 1) + strlen(pt1);
     infodata = dbm_fetch(foldfile,keydata);
     if (infodata.dptr) {
-      memcpy(lbuf12,infodata.dptr,infodata.dsize);
-      pt3 = (short int *)lbuf12;
-      num = *pt3;
-      for(x=0;x<num;x++) {
-	if (*(pt3+1+x) == index) break;
-      }
-      if (x < num) {
-	if (num == 1)
-	  dbm_delete(foldfile,keydata);
-	else {
-	  if (x < num-1) 
-	    memmove(pt3+1+x,pt3+1+x+1,sizeof(short int) * (num - x + 1));
-	  (*pt3)--;
-	  infodata.dptr = lbuf12;
-	  infodata.dsize -= sizeof(short int);
-	  dbm_store(foldfile,keydata,infodata,DBM_REPLACE);
-	}
+      if (infodata.dsize <= NDBMBUFSZ &&
+          infodata.dsize >= (int)sizeof(short int)) {
+        memcpy(lbuf12,infodata.dptr,infodata.dsize);
+        pt3 = (short int *)lbuf12;
+        num = *pt3;
+        if (num >= 1 &&
+            num <= ((int)infodata.dsize / (int)sizeof(short int)) - 1) {
+          for(x=0;x<num;x++) {
+            if (*(pt3+1+x) == index) break;
+          }
+          if (x < num) {
+            if (num == 1)
+              dbm_delete(foldfile,keydata);
+            else {
+              if (x < num-1) 
+                memmove(pt3+1+x,pt3+1+x+1,sizeof(short int) * (num - x - 1));
+              (*pt3)--;
+              infodata.dptr = lbuf12;
+              infodata.dsize -= sizeof(short int);
+              dbm_store(foldfile,keydata,infodata,DBM_REPLACE);
+            }
+          }
+        }
       }
     }
     if (!term)
@@ -7345,7 +7356,7 @@ void mail_load(dbref player)
 		*ipt1++ = atoi(pt1);
 		pt1 = pt2+1;
 		gen = *(ipt1-1);
-		if (gen > absmaxacs) gen = absmaxacs;
+		if (gen < 0 || gen > absmaxacs) { load_error = 1; break; }
 		for (gen2 = 0; gen2 < gen; gen2++) {
 		  pt2=strchr(pt1+1,'/');
 		  if (pt2) {
@@ -7380,7 +7391,8 @@ void mail_load(dbref player)
 		}
 		if (!load_error) {
 		  gen = *(spt1-1) + *(spt1-2);
-		  if (gen > absmaxinx) gen = absmaxinx;
+		  if (*(spt1-1) < 0 || *(spt1-2) < 0 || gen > absmaxinx)
+		    load_error = 1;
 		}
 		for (gen2 = 0; !load_error && gen2 < gen; gen2++) {
 		  pt2=strchr(pt1+1,'/');
@@ -7408,7 +7420,7 @@ void mail_load(dbref player)
 		*(int *)pt3 = gen = atoi(pt1);
 		pt3 += sizeof(int);
 		pt1 = pt2+1;
-		if (gen > absmaxrcp) gen = absmaxrcp;
+		if (gen < 0 || gen > absmaxrcp) { load_error = 1; break; }
 		for (gen2 = 0; gen2 < gen; gen2++) {
 		  pt2=strchr(pt1+1,'/');
 		  if (!pt2) { load_error = 1; break; }
@@ -7473,7 +7485,7 @@ void mail_load(dbref player)
 		*pt2 = '\0';
 		*ipt1 = atoi(hbuf1);
 		gen = *ipt1;
-		if (gen > absmaxacs) gen = absmaxacs;
+		if (gen < 0 || gen > absmaxacs) { load_error = 1; break; }
 		ipt1++;
 		pt1 = pt2+1;
 		for (gen2 = 0; gen2 < gen; gen2++, ipt1++) {
@@ -7551,7 +7563,7 @@ void mail_load(dbref player)
 		*spt1++ = (short int)atoi(pt1);
 		pt1 = pt2+1;
 		gen = *(spt1-1);
-		if (gen > absmaxinx) gen = absmaxinx;
+		if (gen < 0 || gen > absmaxinx) { load_error = 1; break; }
 		for (gen2 = 0; gen2 < gen; gen2++) {
 		  pt2=strchr(pt1+1,'/');
 		  if (pt2) {
