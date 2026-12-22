@@ -791,7 +791,7 @@ int get_ind_rec(dbref player, char itype, char *rtbuf, int check, dbref wiz, int
       if (!infodata.dptr)
 	return 0;
   else {
-    if (infodata.dsize > MBUF_SIZE) return 0;
+    if (infodata.dsize > NDBMBUFSZ) return 0;
     memcpy(rtbuf,infodata.dptr,infodata.dsize);
     return(infodata.dsize);
   }
